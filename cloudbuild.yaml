@@ -15,7 +15,8 @@ steps:
     args: ['push', 'us-east1-docker.pkg.dev/$PROJECT_ID/rgf/web:$COMMIT_SHA-$BUILD_ID']
   - id: deploy-existing-service
     name: gcr.io/google.com/cloudsdktool/google-cloud-cli:slim
-    entrypoint: python3
+    # The gcloud image ships its own Python, without a system python3 on PATH.
+    entrypoint: /usr/lib/google-cloud-sdk/platform/bundledpythonunix/bin/python3
     args:
       - scripts/deploy_image.py
       - --project=$PROJECT_ID
