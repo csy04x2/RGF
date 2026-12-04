@@ -29,6 +29,21 @@ def test_local_can_still_open_upload_without_password(monkeypatch):
     assert TestClient(app).get("/").status_code == 200
 
 
+def test_cloud_run_requires_password_and_checks_public_origin(monkeypatch):
+    monkeypatch.setenv('K_SERVICE', 'rgf')
+    monkeypatch.delenv('RGF_ACCESS_PASSWORD', raising=False)
+    monkeypatch.delenv('RAILWAY_PROJECT_ID', raising=False)
+    monkeypatch.delenv('RAILWAY_ENVIRONMENT_NAME', raising=False)
+    client = TestClient(app, base_url='http://rgf-example.run.app')
+    assert client.get('/').status_code == 503
+    monkeypatch.setenv('RGF_ACCESS_PASSWORD', 'test-only-password')
+    monkeypatch.setenv('RGF_PUBLIC_URL', 'https://rgf-example.run.app')
+    auth = ('rgf', 'test-only-password')
+    assert client.get('/').status_code == 401
+    assert client.post('/', headers={'Origin': 'https://rgf-example.run.app'}, auth=auth).status_code == 405
+    assert client.post('/', headers={'Origin': 'https://evil.example'}, auth=auth).status_code == 403
+
+
 @pytest.mark.parametrize('base_url', ['http://rgf.railway.internal:8080',
                                       'http://rgf-test.up.railway.app',
                                       'https://rgf-test.up.railway.app'])

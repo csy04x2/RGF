@@ -8,7 +8,7 @@ from urllib.parse import urlsplit
 
 from collections import defaultdict
 
-from fastapi import FastAPI, Form, HTTPException
+from fastapi import FastAPI, Form, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 from jinja2 import Environment, FileSystemLoader
@@ -17,6 +17,7 @@ from .database import get_connection
 from .pdf import pdf_excerpt_context
 from .idea_repository import save_journalist_review
 from .review import JournalistReview, update_review
+from .cloud_tasks import TASK_PATH, validate_task_config, enqueue_analysis, verify_task_request, execute_queued_analysis, AnalysisTask
 
 
 app = FastAPI(title="RGF Journalist Review")
@@ -25,6 +26,8 @@ app.mount('/static', StaticFiles(directory=Path(__file__).resolve().parent / 'st
 
 @app.middleware("http")
 async def same_origin_writes(request, call_next):
+    if request.url.path == TASK_PATH:
+        return await call_next(request)  # The worker verifies Google's OIDC token.
     if request.method not in ('GET', 'HEAD', 'OPTIONS'):
         def origin(value):
             try:
@@ -37,8 +40,14 @@ async def same_origin_writes(request, call_next):
 
         supplied = request.headers.get('origin') or request.headers.get('referer', '')
         expected = origin(str(request.url))
+        public_url = os.getenv('RGF_PUBLIC_URL', '').strip()
         public_domain = os.getenv('RAILWAY_PUBLIC_DOMAIN', '').strip()
-        if public_domain and (os.getenv('RAILWAY_PROJECT_ID') or os.getenv('RAILWAY_ENVIRONMENT_NAME')):
+        if public_url:
+            expected = origin(public_url)
+        elif os.getenv('K_SERVICE'):
+            # Cloud Run terminates HTTPS before forwarding to the container.
+            expected = origin(f'https://{request.url.netloc}')
+        elif public_domain and (os.getenv('RAILWAY_PROJECT_ID') or os.getenv('RAILWAY_ENVIRONMENT_NAME')):
             # Railway terminates public HTTPS before forwarding to internal HTTP.
             # Trust server configuration, never client-supplied forwarding headers.
             expected = origin(f'https://{public_domain}')
@@ -49,9 +58,11 @@ async def same_origin_writes(request, call_next):
 
 @app.middleware("http")
 async def rgf_access_guard(request, call_next):
-    """Protect all routes on Railway with one shared browser login."""
+    """Protect all hosted routes with one shared browser login."""
+    if request.url.path == TASK_PATH:
+        return await call_next(request)  # Basic auth is for browsers, OIDC for tasks.
     password = os.getenv("RGF_ACCESS_PASSWORD", "")
-    hosted = bool(os.getenv("RAILWAY_PROJECT_ID") or os.getenv("RAILWAY_ENVIRONMENT_NAME"))
+    hosted = bool(os.getenv("RAILWAY_PROJECT_ID") or os.getenv("RAILWAY_ENVIRONMENT_NAME") or os.getenv("K_SERVICE"))
     if not password:
         if hosted:
             return PlainTextResponse("Access password not configured", status_code=503)
@@ -333,7 +344,7 @@ from .source_repository import save_source_evidence
 from .idea_repository import link_article_evidence
 
 
-UPLOAD_DIR = Path(__file__).resolve().parent.parent / "uploads"
+UPLOAD_DIR = Path(os.getenv("RGF_UPLOAD_DIR", str(Path(__file__).resolve().parent.parent / "uploads")))
 MAX_UPLOAD_BYTES = 10 * 1024 * 1024
 
 
@@ -367,6 +378,7 @@ def analyze_pdf(
 
     # Validate configuration before registering the job; no AI request here.
     model_name = OpenAIJSONClient().model
+    validate_task_config()
     UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
     pdf_path = UPLOAD_DIR / f"{uuid4().hex}.pdf"
     pdf_path.write_bytes(data)
@@ -382,8 +394,22 @@ def analyze_pdf(
         # Keep its PDF for inspection; do not silently delete it.
         raise
 
-    background_tasks.add_task(run_analysis_job, run_id, source_id, str(pdf_path))
+    if os.getenv('RGF_TASKS_QUEUE'):
+        try:
+            enqueue_analysis(run_id)
+        except Exception:
+            from .analysis_jobs import _set_failed
+            _set_failed(run_id)
+            raise HTTPException(503, '분석 대기열 등록에 실패했습니다. 잠시 후 다시 시도해주세요.')
+    else:
+        background_tasks.add_task(run_analysis_job, run_id, source_id, str(pdf_path))
     return RedirectResponse(url=f"/analysis-status/{run_id}", status_code=303)
+
+
+@app.post(TASK_PATH)
+def process_analysis_task(task: AnalysisTask, request: Request):
+    verify_task_request(request.headers.get('authorization', ''))
+    return execute_queued_analysis(task.run_id, UPLOAD_DIR)
 
 
 @app.get("/analysis-status/{run_id}", response_class=HTMLResponse)
@@ -410,7 +436,7 @@ def analysis_status_page(run_id: int):
     message = (
         "분석 중입니다. 이 화면은 자동으로 갱신됩니다. 다시 분석 버튼을 누르지 마세요."
         if status in ("PENDING", "RUNNING")
-        else "분석이 완료되지 않았습니다. 관리자에게 Railway 로그 확인을 요청하세요."
+        else "분석이 완료되지 않았습니다. 관리자에게 서버 로그 확인을 요청하세요."
     )
     refresh = '<meta http-equiv="refresh" content="5">' if status in ("PENDING", "RUNNING") else ''
     return HTMLResponse(

@@ -9,3 +9,5 @@ fastapi>=0.115
 uvicorn>=0.34
 python-multipart>=0.0.9
 psycopg[binary]>=3.2,<4
+google-cloud-tasks>=2.18,<3
+google-auth[requests]>=2,<3

@@ -1,8 +1,8 @@
 """Database-backed state for a long-running PDF analysis task.
 
-FastAPI BackgroundTasks executes after the short HTTP response. The Postgres
-record persists status across page reloads. A Railway process restart can still
-interrupt work; this is not a durable worker queue.
+Local and Railway use FastAPI BackgroundTasks after the short HTTP response.
+Cloud Run dispatches this function through an authenticated Cloud Tasks request.
+The database record persists status across page reloads.
 """
 import logging
 from pathlib import Path
@@ -85,7 +85,7 @@ def _set_failed(run_id: int):
     _execute(
         "UPDATE analysis_runs SET status = 'FAILED', error_message = %s "
         "WHERE id = %s",
-        ("Analysis failed. See Railway application logs.", run_id),
+        ("Analysis failed. See application logs.", run_id),
     )
 
 

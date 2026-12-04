@@ -4,7 +4,9 @@
 
 RGF는 정부 보도자료와 정책자료를 AI로 분석해, 단순 요약을 넘어 기자가 추가 취재해야 할 정보 공백과 기사 아이디어를 발굴하는 데이터 저널리즘 도구입니다. 기사 아이디어가 원문의 어느 대목에서 출발했는지 추적하고, AI가 생성한 분석을 기자가 직접 검토·승인·보류할 수 있게 하는 것이 핵심입니다.
 
-**[웹앱 열기 — RGF](https://rgf-production.up.railway.app/)**
+**[웹앱 열기 — RGF](https://rgf-cpebk22yva-ue.a.run.app/)**
+
+현재 운영 배포는 Google Cloud Run을 사용합니다. `main` push 시 Cloud Build가 테스트·Docker 빌드를 거쳐 기존 서비스의 이미지만 갱신합니다. 배포 설정과 리소스별 콘솔 링크는 [Google Cloud 배포 안내](docs/google-cloud-deployment.md)를 참고하세요. 아래 과거 구현 기록은 해당 시점의 기록으로 유지합니다.
 
 ![RGF 분석 개요 — 정책 변화와 정보 공백](docs/images/rgf-overview.png)
 
