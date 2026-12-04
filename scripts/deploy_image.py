@@ -9,6 +9,7 @@ def runtime_configuration(service):
     config = copy.deepcopy(service['spec'])
     template = config['template']
     template.setdefault('metadata', {}).pop('name', None)
+    template['metadata'].get('labels', {}).pop('client.knative.dev/nonce', None)
     annotations = template['metadata'].get('annotations', {})
     for key in ('run.googleapis.com/client-name', 'run.googleapis.com/client-version'):
         annotations.pop(key, None)

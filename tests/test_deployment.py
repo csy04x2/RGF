@@ -9,7 +9,7 @@ def service():
         'metadata': {'annotations': {'run.googleapis.com/maxScale': '1'}},
         'spec': {
             'template': {
-                'metadata': {'name': 'old-revision', 'annotations': {
+                'metadata': {'name': 'old-revision', 'labels': {'client.knative.dev/nonce': 'old-nonce', 'custom': 'preserved'}, 'annotations': {
                     'run.googleapis.com/client-version': 'old',
                     'run.googleapis.com/cloudsql-instances': 'project:us-east1:database'}},
                 'spec': {'serviceAccountName': 'runtime@example.com', 'timeoutSeconds': 1800,
@@ -26,12 +26,13 @@ def test_image_and_gcloud_metadata_are_the_only_ignored_revision_changes():
     before = service()
     after = copy.deepcopy(before)
     after['spec']['template']['metadata']['name'] = 'new-revision'
+    after['spec']['template']['metadata']['labels']['client.knative.dev/nonce'] = 'new-nonce'
     after['spec']['template']['metadata']['annotations']['run.googleapis.com/client-version'] = 'new'
     after['spec']['template']['spec']['containers'][0]['image'] = 'new-image'
     assert runtime_configuration(before) == runtime_configuration(after)
 
 
-@pytest.mark.parametrize('change', ['secret', 'memory', 'database', 'account', 'bucket', 'url', 'scale'])
+@pytest.mark.parametrize('change', ['secret', 'memory', 'database', 'account', 'bucket', 'url', 'scale', 'custom-label'])
 def test_configuration_comparison_detects_runtime_changes(change):
     before = service()
     after = copy.deepcopy(before)
@@ -48,6 +49,8 @@ def test_configuration_comparison_detects_runtime_changes(change):
         after['spec']['template']['spec']['volumes'][0]['csi']['volumeAttributes']['bucketName'] = 'other-bucket'
     elif change == 'url':
         after['status']['url'] = 'https://other.run.app'
-    else:
+    elif change == 'scale':
         after['metadata']['annotations']['run.googleapis.com/maxScale'] = '2'
+    else:
+        after['spec']['template']['metadata']['labels']['custom'] = 'changed'
     assert runtime_configuration(before) != runtime_configuration(after)
