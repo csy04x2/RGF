@@ -1,5 +1,15 @@
 # RGF — Reporting Gap Finder
 
+![Python](https://img.shields.io/badge/Python-technology-23659b?style=flat-square) ![FastAPI](https://img.shields.io/badge/FastAPI-technology-23659b?style=flat-square) ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-technology-23659b?style=flat-square) ![MySQL](https://img.shields.io/badge/MySQL-technology-23659b?style=flat-square) ![OpenAI](https://img.shields.io/badge/OpenAI-technology-23659b?style=flat-square) ![Google Cloud Run](https://img.shields.io/badge/Google%20Cloud%20Run-technology-23659b?style=flat-square)
+
+> 정책자료에서 정보 공백을 찾아 후속 취재 질문으로 연결하는 AI 취재 지원 도구
+
+| 분석 흐름 | 핵심 테이블 | 운영 환경 |
+|:---:|:---:|:---:|
+| **3단계 AI 분석** | **5개** | **Cloud Run** |
+
+---
+
 **정책자료의 빈틈에서 취재의 출발점을 찾다.**
 
 RGF는 정부 보도자료와 정책자료를 AI로 분석해, 단순 요약을 넘어 기자가 추가 취재해야 할 정보 공백과 기사 아이디어를 발굴하는 데이터 저널리즘 도구입니다. 기사 아이디어가 원문의 어느 대목에서 출발했는지 추적하고, AI가 생성한 분석을 기자가 직접 검토·승인·보류할 수 있게 하는 것이 핵심입니다.
@@ -9,6 +19,25 @@ RGF는 정부 보도자료와 정책자료를 AI로 분석해, 단순 요약을 
 현재 운영 배포는 Google Cloud Run을 사용합니다. `main` push 시 Cloud Build가 테스트·Docker 빌드를 거쳐 기존 서비스의 이미지만 갱신합니다. 배포 설정과 리소스별 콘솔 링크는 [Google Cloud 배포 안내](docs/google-cloud-deployment.md)를 참고하세요. 아래 과거 구현 기록은 해당 시점의 기록으로 유지합니다.
 
 ![RGF 분석 개요 — 정책 변화와 정보 공백](docs/images/rgf-overview.png)
+
+## 목차
+
+1. [현재 구현 상태 및 배포 (2026-12-04 기준)](#현재-구현-상태-및-배포-2026-12-04-기준)
+2. [1. 프로젝트 소개](#1-프로젝트-소개)
+3. [2. 핵심 기능 정의서](#2-핵심-기능-정의서)
+4. [3. 화면구성도](#3-화면구성도)
+5. [4. 시스템 아키텍처 및 AI 분석 흐름](#4-시스템-아키텍처-및-ai-분석-흐름)
+6. [5. DB 설계](#5-db-설계)
+7. [6. 데이터 입력 및 처리 방법](#6-데이터-입력-및-처리-방법)
+8. [7. AI 분석 및 검증 설계](#7-ai-분석-및-검증-설계)
+9. [📐 UI 가이드](#-ui-가이드)
+10. [🔑 데이터 식별자 규칙](#-데이터-식별자-규칙)
+11. [📂 프로그램 및 폴더 구조](#-프로그램-및-폴더-구조)
+12. [8. 개발 환경](#8-개발-환경)
+13. [9. 실행 방법](#9-실행-방법)
+14. [10. 테스트 및 품질 검증](#10-테스트-및-품질-검증)
+
+---
 
 ## 현재 구현 상태 및 배포 (2026-12-04 기준)
 
@@ -25,21 +54,6 @@ RGF는 정부 보도자료와 정책자료를 AI로 분석해, 단순 요약을 
 **실사용 기록:** 2025년 10월 15일 「주택시장 안정화 대책」을 로컬 웹에서 분석해 AI 분석 결과 및 DB 저장을 확인한 사례가 있습니다. 이는 모든 출처 인용의 정확성이나 운영 기능 전체를 검증했다는 뜻은 아닙니다. 과거 자동 테스트 통과 기록은 당시의 결과로 보며 최신 커밋의 테스트 통과를 주장하지 않습니다.
 
 **후속 백로그:** 정확도·추천순위 가시성, 읽기 편의성, 정책 발표 전후(특히 발표 이전) 관련기사 탐색과 기존 보도 쟁점 비교. [GitHub Issue #1](https://github.com/csy04x2/RGF/issues/1)에서 관리하며 미구현 아이디어는 현재 기능으로 소개하지 않습니다.
-
-## 목차
-
-1. [프로젝트 소개](#1-프로젝트-소개)
-2. [핵심 기능 정의서](#2-핵심-기능-정의서)
-3. [화면구성도](#3-화면구성도)
-4. [시스템 아키텍처 및 AI 분석 흐름](#4-시스템-아키텍처-및-ai-분석-흐름)
-5. [DB 설계](#5-db-설계)
-6. [데이터 입력 및 처리 방법](#6-데이터-입력-및-처리-방법)
-7. [AI 분석 및 검증 설계](#7-ai-분석-및-검증-설계)
-8. [개발 환경](#8-개발-환경)
-9. [실행 방법](#9-실행-방법)
-10. [테스트 및 품질 검증](#10-테스트-및-품질-검증)
-
----
 
 ## 1. 프로젝트 소개
 
@@ -206,6 +220,33 @@ flowchart TD
 CLI는 PDF 입력에 대해 **텍스트 추출 → 출처 구조화 → 취재 분석 → 최종 AI 검증 → 서버 무결성 검사 → JSON·HTML 출력**을 수행합니다. `--source-id`를 지정하면 기존 등록 원문에 분석 실행·취재 아이디어도 저장합니다. 웹에서는 PDF 업로드·등록·AI 분석·DB 저장, 정확 일치 인용 구간의 CONTEXT 연결, `/review` 이동과 `/analysis/{run_id}` 전체 결과 조회를 지원합니다. 단, 자동 문자열 대조가 의미적 근거 검증을 뜻하지 않으며 텍스트 직접 입력은 미구현입니다.
 
 ---
+
+### 운영 배포 아키텍처
+
+```mermaid
+flowchart LR
+  GH["GitHub main"] --> CB["Cloud Build: 테스트·이미지 빌드"]
+  CB --> AR["Artifact Registry"]
+  AR --> CR["Cloud Run / FastAPI"]
+  U["기자 브라우저"] --> CR
+  CR --> CT["Cloud Tasks"]
+  CT -->|"OIDC 인증 / 분석 요청"| CR
+  CR --> PG["Cloud SQL PostgreSQL"]
+  CR --> GCS["비공개 PDF 저장소"]
+  CR --> AI["OpenAI API"]
+  SM["Secret Manager"] --> CR
+```
+
+로컬은 MySQL과 FastAPI BackgroundTasks, 운영은 PostgreSQL과 Cloud Tasks를 사용합니다. 운영 큐는 한 번에 한 분석을 처리하며 요청 제한 시간은 30분입니다. 런타임 비밀 값은 Secret Manager에서 주입합니다. [상세 배포 기록](docs/google-cloud-deployment.md) 참조.
+
+### 기술적 의사결정
+
+| 구현 | 설계 효과 |
+|---|---|
+| PDF 페이지별 원문 추출 | 인용 위치를 다시 추적할 수 있음 |
+| 구조화 → 취재 분석 → 최종 검증 | 출처와 후속 취재 질문을 구분하고 참조 무결성을 확인 |
+| 실행·아이디어·근거 분리 저장 | 동일 자료의 재분석 결과와 기자 검토를 구분 |
+| Cloud Tasks와 DB 잠금 | 요청 수명 내 분석을 실행하고 중복 배달의 동시 처리를 방지 |
 
 ## 5. DB 설계
 
@@ -424,6 +465,49 @@ erDiagram
 AI 결과는 기자의 판단을 대체하지 않습니다. 현재 웹 `/review`는 아이디어·연결된 근거를 표시하고 기자가 `검토대기`, `승인`, `보류` 상태와 메모를 저장할 수 있습니다. 연결 근거가 없는 아이디어도 표시되며, 승인 차단은 구현되지 않았습니다.
 
 ---
+
+## 📐 UI 가이드
+
+| 구분 | 구현 기준 (자료 등록 화면) |
+|---|---|
+| 화면·반응형 | CSS viewport 기준 650px 이하 분기, 고정 해상도 요구 없음 |
+| 레이아웃 | 244px 사이드바 + 본문, 본문 최대 1050px |
+| 색상 | 배경 `#f7f1eb`, 본문 `#2b2521`, 주요 버튼 `#e76b2b` |
+| 글꼴 | system-ui, Malgun Gothic |
+| 버튼·입력 | 버튼 radius 9px, padding 13px 24px; 입력 padding 13px, radius 9px; 파일 입력 점선 |
+| 간격 | 본문 좌우 clamp(20px, 5vw, 72px), 패널 padding 30px |
+| 상태 | 분석 PENDING/RUNNING/COMPLETED/FAILED; 검토대기/승인/보류 |
+
+기준 코드: [자료 등록 템플릿](app/templates/workspace_upload.html). 다른 화면은 개별 템플릿의 스타일을 따릅니다.
+
+## 🔑 데이터 식별자 규칙
+
+| 식별자 | 실제 규칙 |
+|---|---|
+| 정책자료·원문 근거·분석 실행·기사 아이디어 `id` | BIGINT 자동 증가(MySQL) / identity(PostgreSQL) |
+| `lead_id` | 분석 실행 내부의 문자열 식별자; `(analysis_run_id, lead_id)` 고유 제약 |
+| 기사-근거 연결 | `(article_idea_id, source_evidence_id)` 복합 기본키 |
+| `content_hash` | 원문 근거 SHA-256 중복 감지 |
+
+`PRJ_001` 같은 신규 접두어 체계는 사용하지 않습니다. [MySQL](db/schema.sql) · [PostgreSQL](db/schema_postgresql.sql).
+
+## 📂 프로그램 및 폴더 구조
+
+```text
+app/
+  web.py, cli.py           # 웹·CLI 진입점
+  pdf.py, pipeline.py     # 원문 추출·3단계 분석
+  llm.py, prompts.py      # 모델 호출·지침
+  schema.py, validation.py # 구조화 출력·무결성 검사
+  analysis_jobs.py, cloud_tasks.py # 분석 실행·큐
+  *_repository.py         # DB 접근
+  templates/              # 웹 화면
+db/                       # MySQL·PostgreSQL 스키마
+docs/                     # 방법론·아키텍처·배포 기록
+tests/                    # 자동 테스트
+Dockerfile, cloudbuild.yaml # 운영 빌드·배포
+scripts/deploy_image.py   # 기존 서비스 이미지 갱신
+```
 
 ## 8. 개발 환경
 
